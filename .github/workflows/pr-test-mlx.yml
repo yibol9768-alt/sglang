@@ -79,6 +79,10 @@ jobs:
          inputs.target_stage == 'extra-unit-test-mlx')
       )
       && needs.pr-gate.outputs.opted-in != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: [0, 1]
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -125,7 +129,8 @@ jobs:
       - name: Run model-free MLX unit tests
         timeout-minutes: 15
         run: |
-          uv run python test/run_suite.py --hw mlx --suite extra-unit-test-mlx
+          uv run python test/run_suite.py --hw mlx --suite extra-unit-test-mlx \
+            --auto-partition-id ${{ matrix.partition }} --auto-partition-size ${{ strategy.job-total }}
 
   extra-e2e-test-mlx:
     needs: [check-changes, pr-gate]
