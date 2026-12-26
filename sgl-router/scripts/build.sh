@@ -57,9 +57,13 @@ fi
 # copy lets the binary run where it is absent.
 export PCRE2_SYS_STATIC=1
 
-# A per-build target dir: a self-hosted CI runner is persistent and shared.
-target_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sgl-router-target.XXXXXX")"
-trap 'rm -rf "${target_dir}"' EXIT
+# Hosted CI can restore dependencies into its job-private directory. Keep
+# per-build isolation for persistent runners, image builds and local callers.
+target_dir="${SGL_ROUTER_CARGO_TARGET_DIR:-}"
+if [ -z "${target_dir}" ]; then
+    target_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sgl-router-target.XXXXXX")"
+    trap 'rm -rf "${target_dir}"' EXIT
+fi
 
 CARGO_TARGET_DIR="${target_dir}" cargo build --locked --release --bin sgl-router
 install -D -m 0755 "${target_dir}/release/sgl-router" "${dest}"
