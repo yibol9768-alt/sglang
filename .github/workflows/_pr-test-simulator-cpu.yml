@@ -26,6 +26,10 @@ jobs:
   run:
     name: simulator-test-cpu
     if: fromJson(inputs.check_changes).main_package == 'true' || fromJson(inputs.check_changes).simulator == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [serving, runner]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -96,10 +100,13 @@ jobs:
           PYTEST_ADDOPTS: "-s"
           TORCH_EXTENSIONS_DIR: ${{ runner.temp }}/torch-extensions
         run: |
-          python3 -m pytest -q tools/sglang-simulator/test/test_optional_aisimulate.py
-          OMP_NUM_THREADS=2 python3 -m pytest -q tools/sglang-simulator/test/test_train_latency_model.py
-          python3 -m pytest -q tools/sglang-simulator/test/test_simulation_sglang_runner.py
-          python3 -m pytest -q tools/sglang-simulator/test/test_simulation_sglang_serving.py
-          python3 -m pytest -q tools/sglang-simulator/test/test_simulation_cache_hit_ratio.py
-          python3 -m pytest -q tools/sglang-simulator/test/test_simulation_offline_blocking.py
-          python3 -m pytest -q tools/sglang-simulator/test/test_aisimulate_predictor.py
+          if [[ "${{ matrix.group }}" == serving ]]; then
+            python3 -m pytest -q tools/sglang-simulator/test/test_optional_aisimulate.py
+            OMP_NUM_THREADS=2 python3 -m pytest -q tools/sglang-simulator/test/test_train_latency_model.py
+            python3 -m pytest -q tools/sglang-simulator/test/test_simulation_sglang_serving.py
+            python3 -m pytest -q tools/sglang-simulator/test/test_aisimulate_predictor.py
+          else
+            python3 -m pytest -q tools/sglang-simulator/test/test_simulation_sglang_runner.py
+            python3 -m pytest -q tools/sglang-simulator/test/test_simulation_cache_hit_ratio.py
+            python3 -m pytest -q tools/sglang-simulator/test/test_simulation_offline_blocking.py
+          fi
