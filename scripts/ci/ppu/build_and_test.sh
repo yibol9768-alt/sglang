@@ -88,7 +88,24 @@ PY
     python3 -m build --wheel --no-isolation --outdir "$wheel_dir" "$work/source/python"
     cd "$work/source/python/sglang/kernels/aot"
     cp pyproject_sail.toml pyproject.toml
-    python3 setup_sail.py bdist_wheel --dist-dir "$wheel_dir"
+    # A missing or damaged cache must never bypass the native build. Keep
+    # this after the clean checkout, architecture and dependency checks.
+    cache=${PPU_CI_KERNEL_CACHE:-}
+    if [[ -n "$cache" && -d "$cache" && ! -L "$cache" ]] && (
+        cd "$cache" || exit 1
+        shopt -s nullglob dotglob
+        files=(*)
+        wheels=(sglang_kernel-*.whl)
+        [[ ${#files[@]} == 2 && ${#wheels[@]} == 1 ]] || exit 1
+        [[ -f KERNEL.sha256 && ! -L KERNEL.sha256 ]] || exit 1
+        [[ -f "${wheels[0]}" && ! -L "${wheels[0]}" ]] || exit 1
+        sha256sum "${wheels[0]}" | cmp -s KERNEL.sha256 -
+    ); then
+        cp "$cache"/sglang_kernel-*.whl "$wheel_dir/"
+        echo "Reused verified SAIL kernel wheel"
+    else
+        python3 setup_sail.py bdist_wheel --dist-dir "$wheel_dir"
+    fi
     cd "$wheel_dir"
     printf '%s\n' "$PPU_CI_SOURCE_SHA" > source-sha.txt
     sha256sum source-sha.txt ./*.whl ./runtime-deps/*.whl > SHA256SUMS

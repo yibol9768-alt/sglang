@@ -476,6 +476,44 @@ class TestPPUBuildProvenance(CustomTestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Source checkout", result.stdout + result.stderr)
 
+    def test_only_a_complete_kernel_cache_skips_compilation(self):
+        source = Path(__file__).with_name("build_and_test.sh").read_text()
+        start = source.index("    cache=${PPU_CI_KERNEL_CACHE:-}")
+        body = source[start : source.index('    cd "$wheel_dir"', start)]
+        for state in ("missing", "hit", "corrupt", "extra", "symlink"):
+            with self.subTest(state=state), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                cache, wheels = root / "cache", root / "wheels"
+                wheels.mkdir()
+                name = "sglang_kernel-0.4.9-cp310-abi3-linux_x86_64.whl"
+                if state != "missing":
+                    cache.mkdir()
+                    (cache / name).write_bytes(b"kernel")
+                    digest = hashlib.sha256(b"kernel").hexdigest()
+                    (cache / "KERNEL.sha256").write_text(f"{digest}  {name}\n")
+                if state == "corrupt":
+                    (cache / name).write_bytes(b"changed")
+                if state == "extra":
+                    (cache / "other.whl").touch()
+                if state == "symlink":
+                    (cache / name).rename(root / name)
+                    (cache / name).symlink_to(root / name)
+                result = subprocess.run(
+                    ["bash", "-euc", "python3() { echo compile; }\n" + body],
+                    env=dict(
+                        os.environ,
+                        PPU_CI_KERNEL_CACHE=str(cache),
+                        wheel_dir=str(wheels),
+                    ),
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                )
+                self.assertEqual("compile" in result.stdout, state != "hit")
+                self.assertEqual((wheels / name).exists(), state == "hit")
+                if state == "hit":
+                    self.assertEqual((wheels / name).read_bytes(), b"kernel")
+
     def test_runtime_rejects_unlisted_wheel_before_installation(self):
         """A valid manifest must not leave additional installable wheels unchecked."""
         script = RUNNER.parent.parent / "scripts/ci/ppu/build_and_test.sh"

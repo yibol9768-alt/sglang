@@ -143,10 +143,58 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
 
+      # Cache the compiled extension only. Runtime dependencies, the sglang
+      # wheel and the exact-revision manifest are rebuilt on every run.
+      - name: Identify SAIL kernel build inputs
+        id: kernel
+        run: |
+          source "$PPU_SDK/envsetup.sh" ppu
+          # External source overrides are not represented by the checkout.
+          if [[ -n "${SGL_KERNEL_ACTLIZE_DIR:-}${SGL_KERNEL_THIRD_PARTY_DIR:-}" ]]; then
+              exit 0
+          fi
+          inputs="$(
+              {
+                  set -e
+                  git rev-parse --verify "$PPU_CI_SOURCE_SHA:python/sglang/kernels/aot"
+                  sha256sum "$PPU_SDK/bin/hgcc" "$PPU_SDK/envsetup.sh"
+                  "$PPU_SDK/bin/hgcc" --version
+                  python3 -I -B -c 'import sysconfig, torch; print(sysconfig.get_config_var("SOABI"), torch.__version__, torch.version.sail, torch.version.cuda, torch._C._GLIBCXX_USE_CXX11_ABI)'
+                  printf '%s\n' "${PYTORCH_SAIL_ARCH:-ppu_10;ppu_15}" "${SGL_KERNEL_ENABLE_BF16:-1}" "${SGL_KERNEL_ENABLE_FP8:-1}"
+              } | sha256sum
+          )"
+          echo "fingerprint=${inputs%% *}" >> "$GITHUB_OUTPUT"
+          echo "PPU_CI_KERNEL_CACHE=$RUNNER_TEMP/ppu-kernel" >> "$GITHUB_ENV"
+
+      - name: Restore matching SAIL kernel
+        if: steps.kernel.outputs.fingerprint != ''
+        id: kernel-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ppu-kernel
+          key: ppu-kernel-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.kernel.outputs.fingerprint }}-${{ hashFiles('scripts/ci/ppu/**', '.github/workflows/pr-test-ppu.yml') }}
+
       - name: Build native SAIL wheels
         run: |
           mkdir -p "$PPU_CI_WHEEL_DIR"
           bash scripts/ci/ppu/build_and_test.sh build
+
+      - name: Stage the newly built kernel for reuse
+        id: stage-kernel
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.ref == '' && steps.kernel-cache.outputs.cache-primary-key != '' && steps.kernel-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          mkdir "$PPU_CI_KERNEL_CACHE"
+          cp "$PPU_CI_WHEEL_DIR"/sglang_kernel-*.whl "$PPU_CI_KERNEL_CACHE/"
+          cd "$PPU_CI_KERNEL_CACHE"
+          sha256sum sglang_kernel-*.whl > KERNEL.sha256
+
+      - name: Save the main branch SAIL kernel
+        if: steps.stage-kernel.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ppu-kernel
+          key: ${{ steps.kernel-cache.outputs.cache-primary-key }}
 
       - name: Upload PPU wheels
         id: wheels
