@@ -63,10 +63,6 @@ ARG PIP_INDEX_URL="https://pypi.org/simple/"
 ARG PIP_INSTALL="python3 -m pip install --no-cache-dir"
 ARG TARGETARCH
 
-COPY --from=sgl-router-builder /out/sgl-router /usr/local/bin/sgl-router
-
-RUN sgl-router --help >/dev/null
-
 WORKDIR /workspace
 
 # Define environments
@@ -224,5 +220,10 @@ RUN set -eux; \
     ln -sf deep_ep/deep_ep_cpp*.so; \
     cd /; \
     rm -rf /tmp/sgl-kernel-npu
+
+# Keep runtime installation independent of the router build until both are ready.
+COPY --from=sgl-router-builder /out/sgl-router /usr/local/bin/sgl-router
+
+RUN sgl-router --help >/dev/null
 
 CMD ["/bin/bash"]
