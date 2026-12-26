@@ -100,7 +100,12 @@ def per_shard_target_seconds(suite: str, run_timeouts: dict) -> float:
 
     A stage's `run_timeout_minutes` therefore drives its fanout rather than
     capping it: shrinking it buys more shards, not shorter ones."""
-    return 0.75 * run_timeouts[suite] * 60
+    target = 0.75 * run_timeouts[suite] * 60
+    # Hosted CPU shards can fan out independently. Leave a minute for
+    # uneven file durations without reducing the actual failure timeout.
+    if suite == "base-a-test-cpu":
+        return min(target, 240)
+    return target
 
 
 def discover_files(repo_root: str) -> list[str]:
