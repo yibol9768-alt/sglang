@@ -205,6 +205,18 @@ _INKLING = Sample(
     ),
 )
 
+# GigaChat 3.5 and 4 share the GCML tool-call wire format.
+_GCML = Sample(
+    calls=_calls(
+        '<｜GCML｜invoke name="{name}">\n{args}</｜GCML｜invoke>',
+        '<｜GCML｜parameter name="{k}" string="true">{v}</｜GCML｜parameter>\n',
+    ),
+    prefix="<｜GCML｜tool_calls>\n",
+    separator="\n",
+    suffix="\n</｜GCML｜tool_calls>",
+    special_tokens=("｜GCML｜",),
+)
+
 SAMPLES = {
     # swiss-ai/Apertus-8B-Instruct-2509
     "apertus2509": Sample(
@@ -286,17 +298,8 @@ SAMPLES = {
         prefix="<ernie:tool_call>\n",
         suffix="</ernie:tool_call>",
     ),
-    # ai-sage/GigaChat3.5-432B-A28B
-    "gigachat35": Sample(
-        calls=_calls(
-            '<｜GCML｜invoke name="{name}">\n{args}</｜GCML｜invoke>',
-            '<｜GCML｜parameter name="{k}" string="true">{v}</｜GCML｜parameter>\n',
-        ),
-        prefix="<｜GCML｜tool_calls>\n",
-        separator="\n",
-        suffix="\n</｜GCML｜tool_calls>",
-        special_tokens=("｜GCML｜",),
-    ),
+    "gigachat35": _GCML,
+    "gigachat4": _GCML,
     # google/gemma-4-31B-it
     "gemma4": Sample(
         calls=tuple(
